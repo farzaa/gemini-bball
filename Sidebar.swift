@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 // MARK: - Sport Model
 struct Sport: Identifiable, Hashable {
@@ -126,6 +127,45 @@ struct HeightOption: Identifiable, Hashable {
     }()
 }
 
+// MARK: - Camera View Component
+struct CameraView: UIViewControllerRepresentable {
+    let selectedSport: String
+    @Binding var isPresented: Bool
+    
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.delegate = context.coordinator
+        picker.sourceType = .camera
+        picker.cameraDevice = .rear
+        picker.cameraFlashMode = .auto
+        return picker
+    }
+    
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+    
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+    
+    class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: CameraView
+        
+        init(_ parent: CameraView) {
+            self.parent = parent
+        }
+        
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
+            // Handle the captured image/video here
+            print("Captured media for sport: \(parent.selectedSport)")
+            parent.isPresented = false
+        }
+        
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.isPresented = false
+        }
+    }
+}
+
 // MARK: - Custom Dropdown Component
 struct CustomDropdown<T: Identifiable & Hashable>: View where T: CustomStringConvertible {
     let title: String
@@ -133,6 +173,7 @@ struct CustomDropdown<T: Identifiable & Hashable>: View where T: CustomStringCon
     @Binding var selectedValue: T?
     let placeholder: String
     let isDisabled: Bool
+    let onSelection: (() -> Void)?
     
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -145,6 +186,7 @@ struct CustomDropdown<T: Identifiable & Hashable>: View where T: CustomStringCon
                 ForEach(options) { option in
                     Button(action: {
                         selectedValue = option
+                        onSelection?() // Trigger camera immediately
                     }) {
                         HStack {
                             Text(option.description)
@@ -178,6 +220,7 @@ struct CustomDropdown<T: Identifiable & Hashable>: View where T: CustomStringCon
 struct ChatSidebar: View {
     @Binding var selectedSport: String?
     @Binding var showSidebar: Bool
+    @Binding var showCamera: Bool
     
     var body: some View {
         VStack(spacing: 0) {
@@ -206,7 +249,10 @@ struct ChatSidebar: View {
                             }
                         ),
                         placeholder: "Select a sport",
-                        isDisabled: false
+                        isDisabled: false,
+                        onSelection: {
+                            showCamera = true // Open camera immediately
+                        }
                     )
                 }
             }
@@ -243,28 +289,15 @@ struct MainContentView: View {
                         Text(sport)
                             .foregroundColor(.blue)
                     }
+                } else {
+                    Text("Select a sport from the sidebar to start analysis")
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
                 }
             }
             .padding()
             .background(Color(.systemGray6))
             .cornerRadius(12)
-            
-            if selectedSport != nil {
-                Button(action: {
-                    // Add camera/analysis functionality here
-                    print("Start analysis for \(selectedSport!)")
-                }) {
-                    HStack {
-                        Image(systemName: "camera")
-                        Text("Start Analysis")
-                    }
-                    .font(.headline)
-                    .foregroundColor(.white)
-                    .padding()
-                    .background(Color.blue)
-                    .cornerRadius(12)
-                }
-            }
             
             Spacer()
         }
@@ -276,13 +309,15 @@ struct MainContentView: View {
 struct SportSidebarApp: View {
     @State private var selectedSport: String?
     @State private var showSidebar = true
+    @State private var showCamera = false
     
     var body: some View {
         HStack(spacing: 0) {
             if showSidebar {
                 ChatSidebar(
                     selectedSport: $selectedSport,
-                    showSidebar: $showSidebar
+                    showSidebar: $showSidebar,
+                    showCamera: $showCamera
                 )
                 .transition(.move(edge: .leading))
             }
@@ -308,6 +343,11 @@ struct SportSidebarApp: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: showSidebar)
+        .sheet(isPresented: $showCamera) {
+            if let sport = selectedSport {
+                CameraView(selectedSport: sport, isPresented: $showCamera)
+            }
+        }
     }
 }
 
