@@ -20,114 +20,7 @@ struct Sport: Identifiable, Hashable, CustomStringConvertible {
     ]
 }
 
-// MARK: - Skill Model
-struct Skill: Identifiable, Hashable {
-    let id = UUID()
-    let name: String
-    let value: String
-    
-    static func skills(for sport: String) -> [Skill] {
-        switch sport {
-        case "Soccer":
-            return [
-                Skill(name: "Dribbling", value: "Dribbling"),
-                Skill(name: "Shooting", value: "Shooting"),
-                Skill(name: "Passing", value: "Passing"),
-                Skill(name: "Ball Control", value: "Ball Control"),
-                Skill(name: "Defending", value: "Defending"),
-                Skill(name: "Heading", value: "Heading"),
-                Skill(name: "Goalkeeping", value: "Goalkeeping")
-            ]
-        case "Basketball":
-            return [
-                Skill(name: "Dribbling", value: "Dribbling"),
-                Skill(name: "Shooting", value: "Shooting"),
-                Skill(name: "Passing", value: "Passing"),
-                Skill(name: "Rebounding", value: "Rebounding"),
-                Skill(name: "Guarding", value: "Guarding"),
-                Skill(name: "Blocking", value: "Blocking"),
-                Skill(name: "Stealing", value: "Stealing")
-            ]
-        case "Tennis":
-            return [
-                Skill(name: "Serve", value: "Serve"),
-                Skill(name: "Forehand", value: "Forehand"),
-                Skill(name: "Backhand", value: "Backhand"),
-                Skill(name: "Volley", value: "Volley"),
-                Skill(name: "Half-Volley", value: "Half-Volley"),
-                Skill(name: "Overhead Smash", value: "Overhead Smash"),
-                Skill(name: "Slice", value: "Slice"),
-                Skill(name: "Drop Shot", value: "Drop Shot"),
-                Skill(name: "Lob", value: "Lob"),
-                Skill(name: "Passing Shot", value: "Passing Shot")
-            ]
-        case "Baseball":
-            return [
-                Skill(name: "Pitching", value: "Pitching"),
-                Skill(name: "Batting", value: "Batting"),
-                Skill(name: "Catching", value: "Catching"),
-                Skill(name: "Throwing", value: "Throwing"),
-                Skill(name: "Bunting", value: "Bunting")
-            ]
-        case "Football":
-            return [
-                Skill(name: "Throwing", value: "Throwing"),
-                Skill(name: "Catching", value: "Catching"),
-                Skill(name: "Tackling", value: "Tackling"),
-                Skill(name: "Blocking", value: "Blocking"),
-                Skill(name: "Kicking", value: "Kicking")
-            ]
-        case "Volleyball":
-            return [
-                Skill(name: "Serving", value: "Serving"),
-                Skill(name: "Spiking", value: "Spiking"),
-                Skill(name: "Bumping", value: "Bumping"),
-                Skill(name: "Setting", value: "Setting"),
-                Skill(name: "Digging", value: "Digging"),
-                Skill(name: "Blocking", value: "Blocking")
-            ]
-        case "Cricket":
-            return [
-                Skill(name: "Batting", value: "Batting"),
-                Skill(name: "Bowling", value: "Bowling"),
-                Skill(name: "Fielding", value: "Fielding"),
-                Skill(name: "Wicketkeeping", value: "Wicketkeeping")
-            ]
-        default:
-            return []
-        }
-    }
-}
 
-// MARK: - Age Model
-struct AgeOption: Identifiable, Hashable {
-    let id = UUID()
-    let value: String
-    let label: String
-    
-    static let ages: [AgeOption] = (1...100).map { age in
-        AgeOption(value: String(age), label: String(age))
-    }
-}
-
-// MARK: - Height Model
-struct HeightOption: Identifiable, Hashable {
-    let id = UUID()
-    let value: String
-    let label: String
-    
-    static let heights: [HeightOption] = {
-        var heights: [HeightOption] = []
-        for feet in 2...7 {
-            for inches in 0..<12 {
-                let heightValue = "\(feet)'\(String(format: "%02d", inches))\""
-                let heightLabel = "\(feet)'\(String(format: "%02d", inches))\""
-                heights.append(HeightOption(value: heightValue, label: heightLabel))
-            }
-        }
-        return heights
-    }()
-}
 
 // MARK: - Camera View Component
 struct CameraView: UIViewControllerRepresentable {
@@ -302,27 +195,18 @@ struct MainContentView: View {
     
     var body: some View {
         VStack(spacing: 20) {
-            Text("CoachVision Analysis")
+            Text("CoachVision")
                 .font(.largeTitle)
                 .fontWeight(.bold)
             
-            VStack(alignment: .leading, spacing: 12) {
-                if let sport = selectedSport {
-                    HStack {
-                        Text("Sport:")
-                            .fontWeight(.semibold)
-                        Text(sport)
-                            .foregroundColor(.blue)
-                    }
-                } else {
-                    Text("Select a sport from the sidebar to start analysis")
-                        .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                }
+            if let sport = selectedSport {
+                Text("Selected: \(sport)")
+                    .font(.title2)
+                    .foregroundColor(.blue)
+            } else {
+                Text("Select a sport to start")
+                    .foregroundColor(.secondary)
             }
-            .padding()
-            .background(Color(.systemGray6))
-            .cornerRadius(12)
             
             Spacer()
         }
