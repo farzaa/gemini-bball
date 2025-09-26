@@ -2,10 +2,12 @@ import SwiftUI
 import AVFoundation
 
 // MARK: - Sport Model
-struct Sport: Identifiable, Hashable {
+struct Sport: Identifiable, Hashable, CustomStringConvertible {
     let id = UUID()
     let name: String
     let icon: String
+    
+    var description: String { "\(icon) \(name)" }
     
     static let sports = [
         Sport(name: "Soccer", icon: "⚽"),
@@ -135,9 +137,22 @@ struct CameraView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.delegate = context.coordinator
-        picker.sourceType = .camera
+        
+        // Check if running on simulator
+        #if targetEnvironment(simulator)
+        print("Running on simulator - using photo library")
+        picker.sourceType = .photoLibrary // Use photo library on simulator
+        #else
+        print("Running on device - using camera")
+        picker.sourceType = .camera // Use camera on real device
         picker.cameraDevice = .rear
         picker.cameraFlashMode = .auto
+        #endif
+        
+        picker.mediaTypes = ["public.movie", "public.image"] // Enable both video and image
+        picker.videoQuality = .typeHigh
+        picker.videoMaximumDuration = 60 // 60 seconds max
+        print("UIImagePickerController created with sourceType: \(picker.sourceType.rawValue)")
         return picker
     }
     
@@ -156,7 +171,15 @@ struct CameraView: UIViewControllerRepresentable {
         
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
             // Handle the captured image/video here
-            print("Captured media for sport: \(parent.selectedSport)")
+            if let videoURL = info[.mediaURL] as? URL {
+                print("Captured video for sport: \(parent.selectedSport) at: \(videoURL)")
+                // Save video to photo library
+                UISaveVideoAtPathToSavedPhotosAlbum(videoURL.path, nil, nil, nil)
+            } else if let image = info[.originalImage] as? UIImage {
+                print("Captured image for sport: \(parent.selectedSport)")
+                // Save image to photo library
+                UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+            }
             parent.isPresented = false
         }
         
@@ -251,7 +274,11 @@ struct ChatSidebar: View {
                         placeholder: "Select a sport",
                         isDisabled: false,
                         onSelection: {
-                            showCamera = true // Open camera immediately
+                            print("Sport selected: \(selectedSport ?? "nil")")
+                            if selectedSport != nil {
+                                print("Opening camera...")
+                                showCamera = true
+                            }
                         }
                     )
                 }
@@ -260,8 +287,6 @@ struct ChatSidebar: View {
             
             Spacer()
         }
-        .frame(maxWidth: 280)
-        .background(Color(.systemBackground))
         .overlay(
             Rectangle()
                 .frame(width: 1)
@@ -344,9 +369,7 @@ struct SportSidebarApp: View {
         }
         .animation(.easeInOut(duration: 0.3), value: showSidebar)
         .sheet(isPresented: $showCamera) {
-            if let sport = selectedSport {
-                CameraView(selectedSport: sport, isPresented: $showCamera)
-            }
+            CameraView(selectedSport: selectedSport ?? "Unknown", isPresented: $showCamera)
         }
     }
 }
@@ -354,6 +377,9 @@ struct SportSidebarApp: View {
 // MARK: - App Entry Point
 @main
 struct SportSidebarAppMain: App {
+    init() {
+        print("SportSidebarAppMain launched!")
+    }
     var body: some Scene {
         WindowGroup {
             SportSidebarApp()
@@ -367,3 +393,4 @@ struct SportSidebarApp_Previews: PreviewProvider {
         SportSidebarApp()
     }
 }
+
