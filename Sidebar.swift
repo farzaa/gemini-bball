@@ -30,22 +30,13 @@ struct CameraView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.delegate = context.coordinator
-        
-        // Check if running on simulator
-        #if targetEnvironment(simulator)
-        print("Running on simulator - using photo library")
-        picker.sourceType = .photoLibrary // Use photo library on simulator
-        #else
-        print("Running on device - using camera")
-        picker.sourceType = .camera // Use camera on real device
+        picker.sourceType = .camera
         picker.cameraDevice = .rear
         picker.cameraFlashMode = .auto
-        #endif
-        
         picker.mediaTypes = ["public.movie", "public.image"] // Enable both video and image
         picker.videoQuality = .typeHigh
         picker.videoMaximumDuration = 60 // 60 seconds max
-        print("UIImagePickerController created with sourceType: \(picker.sourceType.rawValue)")
+        print("UIImagePickerController created with camera")
         return picker
     }
     
