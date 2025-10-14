@@ -320,7 +320,7 @@ struct ChatSidebar: View {
                             showSidebar = false
                         }
                     }) {
-                        Image(systemName: "xmark")
+                        Image(systemName: "sidebar.left")
                             .font(.title2)
                             .foregroundColor(.white)
                     }
@@ -469,7 +469,7 @@ struct SportSidebarApp: View {
                                 showSidebar = true
                             }
                         }) {
-                            Image(systemName: "line.3.horizontal")
+                            Image(systemName: "sidebar.left")
                                 .font(.title)
                                 .foregroundColor(.white)
                         }
