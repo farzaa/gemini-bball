@@ -1,6 +1,9 @@
 package com.example.bballwithai.ui.screens
 
 import android.Manifest
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
@@ -10,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -68,6 +72,15 @@ fun RecordingContent(
 
     var showFeedback by remember { mutableStateOf(false) }
     var feedbackText by remember { mutableStateOf("") }
+
+    // Video picker launcher
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { videoUri ->
+            viewModel.processUploadedVideo(videoUri)
+        }
+    }
 
     // Camera setup
     val previewView = remember { PreviewView(context) }
@@ -184,6 +197,7 @@ fun RecordingContent(
                 )
             }
 
+
             // Debug Overlay (Bottom Left)
             DebugOverlay(
                 modifier = Modifier
@@ -198,16 +212,28 @@ fun RecordingContent(
                 sessionId = uiState.sessionId
             )
 
+            // Processing Overlay
+            if (uiState.isProcessingVideo) {
+                ProcessingOverlay(
+                    message = uiState.processingMessage ?: "Processing...",
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
+
             // Controls
             RecordingControls(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 32.dp),
                 isRecording = uiState.isRecording,
+                isProcessing = uiState.isProcessingVideo,
                 onStartSession = { viewModel.startSession() },
                 onEndSession = {
                     viewModel.endSession()
                     onNavigateBack()
+                },
+                onUploadVideo = {
+                    videoPickerLauncher.launch("video/*")
                 }
             )
         }
@@ -335,15 +361,38 @@ fun FeedbackOverlay(
 fun RecordingControls(
     modifier: Modifier = Modifier,
     isRecording: Boolean,
+    isProcessing: Boolean,
     onStartSession: () -> Unit,
-    onEndSession: () -> Unit
+    onEndSession: () -> Unit,
+    onUploadVideo: () -> Unit
 ) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (!isRecording) {
+        // Upload button (only show when not recording or processing)
+        if (!isRecording && !isProcessing) {
+            Button(
+                onClick = onUploadVideo,
+                modifier = Modifier
+                    .height(56.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondary
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Upload,
+                    contentDescription = "Upload Video",
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("UPLOAD", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        // Record/Stop button
+        if (!isRecording && !isProcessing) {
             Button(
                 onClick = onStartSession,
                 modifier = Modifier
@@ -355,7 +404,7 @@ fun RecordingControls(
             ) {
                 Text("START", fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
-        } else {
+        } else if (isRecording) {
             Button(
                 onClick = onEndSession,
                 modifier = Modifier
@@ -367,6 +416,41 @@ fun RecordingControls(
             ) {
                 Text("STOP", fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
+        }
+    }
+}
+
+@Composable
+fun ProcessingOverlay(
+    message: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth(0.8f)
+            .padding(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.Black.copy(alpha = 0.9f)
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(48.dp),
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = message,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }

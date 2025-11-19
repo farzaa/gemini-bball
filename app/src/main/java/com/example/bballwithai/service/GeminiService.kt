@@ -142,6 +142,35 @@ class GeminiService(private val apiKey: String) {
         }
     }
 
+    /**
+     * Analyzes a prerecorded video for basketball shots
+     * This method samples frames throughout the video and identifies all shots
+     */
+    suspend fun analyzeUploadedVideo(
+        frames: List<Bitmap>,
+        videoLengthMs: Long
+    ): Result<List<ShotAnalysis>> = withContext(Dispatchers.IO) {
+        try {
+            val prompt = buildUploadedVideoAnalysisPrompt(frames.size, videoLengthMs)
+            val content = content {
+                text(prompt)
+                frames.forEach { frame ->
+                    image(frame)
+                }
+            }
+
+            val response = model.generateContent(content)
+            val analysisText = response.text ?: throw Exception("Empty response from Gemini")
+
+            // Parse multiple shots from response
+            val shotAnalyses = parseMultipleShotAnalyses(analysisText)
+            Result.success(shotAnalyses)
+
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     private fun buildShotAnalysisPrompt(stats: SessionStats): String {
         return """
             You are an expert basketball coach analyzing a shooting sequence. Based on the video frames provided, analyze the shot and provide:
@@ -226,6 +255,36 @@ class GeminiService(private val apiKey: String) {
         """.trimIndent()
     }
 
+    private fun buildUploadedVideoAnalysisPrompt(frameCount: Int, videoLengthMs: Long): String {
+        val videoLengthSec = videoLengthMs / 1000.0
+        return """
+            You are an expert basketball coach analyzing a prerecorded video of a basketball practice session.
+            The video is ${String.format("%.1f", videoLengthSec)} seconds long, and I'm providing you with $frameCount frames sampled evenly throughout the video.
+
+            Your task:
+            1. Identify ALL basketball shots attempted in this video
+            2. For each shot you identify, provide:
+               - Shot result: "MADE" or "MISSED"
+               - Shot type: "LAYUP", "MID_RANGE", "THREE_POINTER", or "FREE_THROW"
+               - Shot difficulty (0-100, where 100 is extremely difficult)
+               - Brief coaching feedback (1-2 sentences, Jordan-style - direct and constructive)
+
+            Format your response as multiple shot entries, with each shot formatted EXACTLY as:
+
+            SHOT_#[number]
+            RESULT: [MADE/MISSED]
+            SHOT_TYPE: [LAYUP/MID_RANGE/THREE_POINTER/FREE_THROW]
+            DIFFICULTY: [0-100]
+            FEEDBACK: [Your coaching feedback here]
+
+            If you identify multiple shots, number them sequentially (SHOT_#1, SHOT_#2, etc.)
+            If you don't see any clear shooting motions, respond with: NO_SHOTS_DETECTED
+
+            Keep feedback direct, constructive, and motivating like Michael Jordan would coach.
+            Focus on form, technique, and mechanics you can observe from the video frames.
+        """.trimIndent()
+    }
+
     private fun parseShotAnalysis(text: String): ShotAnalysis {
         val lines = text.lines().associate { line ->
             val parts = line.split(":", limit = 2)
@@ -294,6 +353,64 @@ class GeminiService(private val apiKey: String) {
         return metrics.copy(
             overallScore = FormMetrics.calculateOverall(metrics)
         )
+    }
+
+    private fun parseMultipleShotAnalyses(text: String): List<ShotAnalysis> {
+        // Check if no shots were detected
+        if (text.trim().uppercase().contains("NO_SHOTS_DETECTED")) {
+            return emptyList()
+        }
+
+        val shotAnalyses = mutableListOf<ShotAnalysis>()
+
+        // Split by SHOT_# marker
+        val shotBlocks = text.split(Regex("SHOT_#\\d+"))
+            .filter { it.trim().isNotEmpty() }
+
+        for (shotBlock in shotBlocks) {
+            try {
+                val lines = shotBlock.lines().associate { line ->
+                    val parts = line.split(":", limit = 2)
+                    if (parts.size == 2) {
+                        parts[0].trim() to parts[1].trim()
+                    } else {
+                        "" to ""
+                    }
+                }
+
+                val result = when (lines["RESULT"]?.uppercase()) {
+                    "MADE" -> ShotResult.MADE
+                    "MISSED" -> ShotResult.MISSED
+                    else -> continue // Skip this shot if result is unclear
+                }
+
+                val shotType = when (lines["SHOT_TYPE"]?.uppercase()) {
+                    "LAYUP" -> ShotType.LAYUP
+                    "THREE_POINTER" -> ShotType.THREE_POINTER
+                    "FREE_THROW" -> ShotType.FREE_THROW
+                    "MID_RANGE" -> ShotType.MID_RANGE
+                    else -> ShotType.MID_RANGE
+                }
+
+                val difficulty = lines["DIFFICULTY"]?.toIntOrNull() ?: 50
+                val feedback = lines["FEEDBACK"] ?: "Keep practicing!"
+
+                shotAnalyses.add(
+                    ShotAnalysis(
+                        result = result,
+                        shotType = shotType,
+                        feedback = feedback,
+                        formMetrics = null,
+                        difficulty = difficulty
+                    )
+                )
+            } catch (e: Exception) {
+                // Skip shots that can't be parsed
+                continue
+            }
+        }
+
+        return shotAnalyses
     }
 }
 

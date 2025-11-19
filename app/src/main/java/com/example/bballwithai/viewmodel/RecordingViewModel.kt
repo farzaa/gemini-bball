@@ -27,7 +27,9 @@ data class RecordingUiState(
     val lastShotFeedback: String? = null,
     val currentPhase: ShotPhase = ShotPhase.IDLE,
     val sessionId: Long? = null,
-    val recordingDuration: Long = 0
+    val recordingDuration: Long = 0,
+    val isProcessingVideo: Boolean = false,
+    val processingMessage: String? = null
 )
 
 class RecordingViewModel(
@@ -130,6 +132,155 @@ class RecordingViewModel(
             videoFile = null
             frameBuffer.clear()
             shotDetectionService.reset()
+        }
+    }
+
+    /**
+     * Process an uploaded video file from user's device
+     */
+    fun processUploadedVideo(videoUri: android.net.Uri) {
+        viewModelScope.launch {
+            try {
+                _uiState.update {
+                    it.copy(
+                        isProcessingVideo = true,
+                        processingMessage = "Copying video..."
+                    )
+                }
+
+                // Create a new session for the uploaded video
+                val session = Session(
+                    startTime = System.currentTimeMillis()
+                )
+                val sessionId = repository.insertSession(session)
+                currentSession = session.copy(id = sessionId)
+
+                // Copy video to app storage
+                val videoFile = videoStorageService.createVideoFile(sessionId)
+                val copySuccess = videoStorageService.saveVideo(videoUri, videoFile)
+
+                if (!copySuccess) {
+                    throw Exception("Failed to copy video file")
+                }
+
+                _uiState.update {
+                    it.copy(
+                        processingMessage = "Analyzing video...",
+                        sessionId = sessionId
+                    )
+                }
+
+                // Get video duration
+                val durationMs = videoStorageService.getVideoDuration(videoFile.absolutePath)
+
+                // Extract frames evenly throughout the video (sample at 2 fps)
+                val frameInterval = 500L // 500ms = 2 frames per second
+                val numFrames = (durationMs / frameInterval).toInt().coerceAtMost(60) // Max 60 frames (30 seconds)
+                val timestamps = (0 until numFrames).map { it * frameInterval }
+
+                _uiState.update {
+                    it.copy(processingMessage = "Extracting frames...")
+                }
+
+                val frames = videoStorageService.extractFrames(
+                    videoPath = videoFile.absolutePath,
+                    timestampsMs = timestamps
+                )
+
+                if (frames.isEmpty()) {
+                    throw Exception("Failed to extract frames from video")
+                }
+
+                _uiState.update {
+                    it.copy(processingMessage = "Sending to AI for analysis...")
+                }
+
+                // Analyze video with Gemini
+                geminiService.analyzeUploadedVideo(frames, durationMs).onSuccess { shotAnalyses ->
+                    // Save each detected shot to the database
+                    var shotsMade = 0
+                    var shotsMissed = 0
+                    var currentStreak = 0
+                    var longestStreak = 0
+
+                    shotAnalyses.forEach { analysis ->
+                        val shot = Shot(
+                            sessionId = sessionId,
+                            timestamp = System.currentTimeMillis(),
+                            result = analysis.result,
+                            shotType = analysis.shotType,
+                            feedback = analysis.feedback,
+                            formMetrics = analysis.formMetrics,
+                            difficulty = analysis.difficulty,
+                            consecutiveMakes = if (analysis.result == ShotResult.MADE) {
+                                currentStreak + 1
+                            } else 0,
+                            analyzed = true
+                        )
+
+                        repository.insertShot(shot)
+
+                        // Update stats
+                        if (analysis.result == ShotResult.MADE) {
+                            shotsMade++
+                            currentStreak++
+                            longestStreak = maxOf(longestStreak, currentStreak)
+                        } else {
+                            shotsMissed++
+                            currentStreak = 0
+                        }
+                    }
+
+                    // Update session with final stats
+                    val updatedSession = session.copy(
+                        id = sessionId,
+                        endTime = System.currentTimeMillis(),
+                        totalShots = shotsMade + shotsMissed,
+                        shotsMade = shotsMade,
+                        shotsMissed = shotsMissed,
+                        longestStreak = longestStreak,
+                        videoPath = videoFile.absolutePath
+                    )
+                    repository.updateSession(updatedSession)
+
+                    _uiState.update {
+                        it.copy(
+                            isProcessingVideo = false,
+                            processingMessage = null,
+                            shotsMade = shotsMade,
+                            shotsMissed = shotsMissed,
+                            longestStreak = longestStreak,
+                            lastShotFeedback = if (shotAnalyses.isNotEmpty()) {
+                                "Video analysis complete! Found ${shotAnalyses.size} shot(s). ${shotsMade} made, ${shotsMissed} missed."
+                            } else {
+                                "No shots detected in the video."
+                            }
+                        )
+                    }
+
+                    currentSession = null
+                    this@RecordingViewModel.videoFile = null
+
+                }.onFailure { error ->
+                    throw error
+                }
+
+            } catch (e: Exception) {
+                e.printStackTrace()
+                _uiState.update {
+                    it.copy(
+                        isProcessingVideo = false,
+                        processingMessage = null,
+                        lastShotFeedback = "Error processing video: ${e.message}"
+                    )
+                }
+
+                // Clean up session if it was created
+                currentSession?.let { session ->
+                    repository.deleteSession(session.id)
+                }
+                currentSession = null
+            }
         }
     }
 
