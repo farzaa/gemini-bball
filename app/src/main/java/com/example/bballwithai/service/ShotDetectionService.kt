@@ -1,7 +1,7 @@
 package com.example.bballwithai.service
 
-import com.example.bballwithai.data.service.Point3D
-import com.example.bballwithai.data.service.ShootingLandmarks
+import com.example.bballwithai.service.Point3D
+import com.example.bballwithai.service.ShootingLandmarks
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

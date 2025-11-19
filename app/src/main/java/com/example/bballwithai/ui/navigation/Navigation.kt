@@ -26,6 +26,16 @@ sealed class Screen(val route: String) {
 
 @Composable
 fun AppNavigation(navController: NavHostController = rememberNavController()) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val application = context.applicationContext as BasketballApp
+    val repository = application.repository
+    val geminiApiKey = context.getString(com.example.bballwithai.R.string.gemini_api_key)
+
+    // Create factory
+    val factory = androidx.compose.runtime.remember {
+        com.example.bballwithai.viewmodel.ViewModelFactory(application, repository, geminiApiKey)
+    }
+
     NavHost(
         navController = navController,
         startDestination = Screen.Home.route
@@ -42,7 +52,10 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
         }
 
         composable(Screen.Recording.route) {
+            val viewModel: com.example.bballwithai.viewmodel.RecordingViewModel =
+                androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
             RecordingScreen(
+                viewModel = viewModel,
                 onNavigateBack = {
                     navController.popBackStack()
                 }
@@ -50,7 +63,10 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
         }
 
         composable(Screen.SessionHistory.route) {
+            val viewModel: com.example.bballwithai.viewmodel.SessionHistoryViewModel =
+                androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
             SessionHistoryScreen(
+                viewModel = viewModel,
                 onSessionClick = { sessionId ->
                     navController.navigate(Screen.SessionDetail.createRoute(sessionId))
                 },

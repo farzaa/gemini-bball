@@ -1,4 +1,4 @@
-package com.example.bballwithai.data.service
+package com.example.bballwithai.service
 
 import android.content.Context
 import android.graphics.Bitmap
