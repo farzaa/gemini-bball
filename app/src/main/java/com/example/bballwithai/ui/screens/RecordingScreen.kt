@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.bballwithai.data.entity.ShotResult
 import com.example.bballwithai.service.ShotPhase
+import com.example.bballwithai.ui.components.DebugOverlay
 import com.example.bballwithai.viewmodel.RecordingViewModel
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.rememberMultiplePermissionsState
@@ -195,6 +196,21 @@ fun RecordingContent(
                         .padding(bottom = 100.dp, start = 24.dp, end = 24.dp)
                 )
             }
+
+
+            // Debug Overlay (Bottom Left)
+            DebugOverlay(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(bottom = 16.dp, start = 16.dp)
+                    .widthIn(max = 200.dp),
+                phase = uiState.currentPhase.toString(),
+                shotsMade = uiState.shotsMade,
+                shotsMissed = uiState.shotsMissed,
+                streak = uiState.currentStreak,
+                isRecording = uiState.isRecording,
+                sessionId = uiState.sessionId
+            )
 
             // Processing Overlay
             if (uiState.isProcessingVideo) {

@@ -14,6 +14,7 @@ import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.example.bballwithai.utils.AppLogger
 
 /**
  * Service for real-time pose detection using MediaPipe
@@ -29,6 +30,8 @@ class PoseDetectionService(private val context: Context) {
     }
 
     private fun setupPoseLandmarker() {
+        AppLogger.logPoseDetection("Setting up PoseLandmarker with GPU delegate")
+
         val baseOptions = BaseOptions.builder()
             .setDelegate(Delegate.GPU)
             .setModelAssetPath("pose_landmarker_lite.task")
@@ -45,7 +48,9 @@ class PoseDetectionService(private val context: Context) {
 
         try {
             poseLandmarker = PoseLandmarker.createFromOptions(context, options)
+            AppLogger.logPoseDetection("PoseLandmarker initialized successfully - Model: pose_landmarker_lite.task, Min confidence: 0.5")
         } catch (e: Exception) {
+            AppLogger.logPoseError("Failed to initialize PoseLandmarker", e)
             e.printStackTrace()
         }
     }
@@ -54,9 +59,26 @@ class PoseDetectionService(private val context: Context) {
      * Detects pose from an image frame
      */
     fun detectPose(bitmap: Bitmap, timestampMs: Long): PoseLandmarkerResult? {
+        val startTime = System.currentTimeMillis()
         val mpImage = BitmapImageBuilder(bitmap).build()
-        return poseLandmarker?.detectForVideo(mpImage, timestampMs)?.also {
-            _poseResults.value = it
+
+        return poseLandmarker?.detectForVideo(mpImage, timestampMs)?.also { result ->
+            val processingTime = System.currentTimeMillis() - startTime
+            val landmarkCount = result.landmarks().firstOrNull()?.size ?: 0
+
+            // Calculate average confidence
+            val avgConfidence = result.landmarks().firstOrNull()?.let { landmarks ->
+                landmarks.map { it.presence().getOrNull(0) ?: 0f }.average().toFloat()
+            } ?: 0f
+
+            AppLogger.logFrameProcessing(
+                "Pose detected - Landmarks: $landmarkCount, " +
+                "Avg confidence: ${"%.2f".format(avgConfidence)}, " +
+                "Processing time: ${processingTime}ms, " +
+                "Timestamp: ${timestampMs}ms"
+            )
+
+            _poseResults.value = result
         }
     }
 
@@ -82,10 +104,17 @@ class PoseDetectionService(private val context: Context) {
      * Gets key body landmarks for shot analysis
      */
     fun getKeyLandmarks(result: PoseLandmarkerResult?): ShootingLandmarks? {
-        if (result == null) return null
-        val landmarks = result.landmarks().firstOrNull() ?: return null
+        if (result == null) {
+            AppLogger.logPoseError("getKeyLandmarks called with null result")
+            return null
+        }
+        val landmarks = result.landmarks().firstOrNull()
+        if (landmarks == null) {
+            AppLogger.logPoseError("No landmarks found in pose result")
+            return null
+        }
 
-        return ShootingLandmarks(
+        val shootingLandmarks = ShootingLandmarks(
             nose = getLandmarkCoords(landmarks, 0),
             leftShoulder = getLandmarkCoords(landmarks, 11),
             rightShoulder = getLandmarkCoords(landmarks, 12),
@@ -100,6 +129,12 @@ class PoseDetectionService(private val context: Context) {
             leftAnkle = getLandmarkCoords(landmarks, 27),
             rightAnkle = getLandmarkCoords(landmarks, 28)
         )
+
+        AppLogger.logPoseDetection(
+            "Extracted key landmarks - Shooting hand: ${shootingLandmarks.getShootingHand()}"
+        )
+
+        return shootingLandmarks
     }
 
     private fun getLandmarkCoords(
@@ -129,6 +164,7 @@ class PoseDetectionService(private val context: Context) {
     }
 
     fun close() {
+        AppLogger.logPoseDetection("Closing PoseLandmarker and releasing resources")
         poseLandmarker?.close()
         poseLandmarker = null
     }
