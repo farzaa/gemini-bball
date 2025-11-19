@@ -7,6 +7,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.bballwithai.BasketballApp
 import com.example.bballwithai.ui.screens.*
 
 sealed class Screen(val route: String) {

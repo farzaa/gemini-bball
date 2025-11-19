@@ -28,6 +28,7 @@ import com.example.bballwithai.data.entity.ShotType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShotChartScreen(
     sessionId: Long,

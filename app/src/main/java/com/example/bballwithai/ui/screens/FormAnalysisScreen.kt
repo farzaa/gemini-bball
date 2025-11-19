@@ -26,6 +26,7 @@ import com.example.bballwithai.BasketballApp
 import com.example.bballwithai.data.entity.Shot
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormAnalysisScreen(
     sessionId: Long,

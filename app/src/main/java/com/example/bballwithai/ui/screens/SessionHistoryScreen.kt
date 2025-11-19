@@ -19,6 +19,7 @@ import com.example.bballwithai.viewmodel.SessionHistoryViewModel
 import java.text.SimpleDateFormat
 import java.util.*
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SessionHistoryScreen(
     viewModel: SessionHistoryViewModel,
