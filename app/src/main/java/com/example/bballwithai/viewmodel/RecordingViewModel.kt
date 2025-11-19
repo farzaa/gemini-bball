@@ -177,6 +177,12 @@ class RecordingViewModel(
 
         val newLongestStreak = maxOf(newStreak, currentState.longestStreak)
 
+        // Trigger haptic feedback
+        com.example.bballwithai.utils.HapticFeedback.shotDetected(
+            getApplication(),
+            shot.result == ShotResult.MADE
+        )
+
         _uiState.update {
             it.copy(
                 shotsMade = if (shot.result == ShotResult.MADE) it.shotsMade + 1 else it.shotsMade,

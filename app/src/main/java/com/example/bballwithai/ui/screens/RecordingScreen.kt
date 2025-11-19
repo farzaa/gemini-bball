@@ -67,6 +67,49 @@ fun RecordingContent(
     var showFeedback by remember { mutableStateOf(false) }
     var feedbackText by remember { mutableStateOf("") }
 
+    // Camera setup
+    val previewView = remember { PreviewView(context) }
+    val cameraController = remember {
+        com.example.bballwithai.service.CameraController(context, lifecycleOwner)
+    }
+
+    // Initialize camera
+    LaunchedEffect(Unit) {
+        try {
+            cameraController.startCamera(
+                previewView = previewView,
+                imageAnalyzer = viewModel.imageAnalyzer
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    // Handle video recording
+    LaunchedEffect(uiState.isRecording, uiState.sessionId) {
+        if (uiState.isRecording && uiState.sessionId != null) {
+            val videoFile = java.io.File(
+                context.filesDir,
+                "basketball_videos/session_${uiState.sessionId}_${System.currentTimeMillis()}.mp4"
+            )
+            videoFile.parentFile?.mkdirs()
+
+            cameraController.startRecording(videoFile) { error ->
+                // Handle recording error
+                android.util.Log.e("RecordingScreen", "Recording error: $error")
+            }
+        } else {
+            cameraController.stopRecording()
+        }
+    }
+
+    // Cleanup on dispose
+    DisposableEffect(Unit) {
+        onDispose {
+            cameraController.shutdown()
+        }
+    }
+
     LaunchedEffect(uiState.lastShotFeedback) {
         uiState.lastShotFeedback?.let {
             feedbackText = it
@@ -84,11 +127,7 @@ fun RecordingContent(
         ) {
             // Camera Preview
             AndroidView(
-                factory = { ctx ->
-                    PreviewView(ctx).apply {
-                        // Camera setup would go here
-                    }
-                },
+                factory = { previewView },
                 modifier = Modifier.fillMaxSize()
             )
 
