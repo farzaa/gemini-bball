@@ -11,7 +11,6 @@ import com.example.bballwithai.data.entity.Shot
 import com.example.bballwithai.data.entity.ShotResult
 import com.example.bballwithai.data.entity.ShotType
 import com.example.bballwithai.data.repository.BasketballRepository
-import com.example.bballwithai.data.service.PoseDetectionService
 import com.example.bballwithai.service.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch

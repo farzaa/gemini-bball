@@ -13,7 +13,7 @@ import com.example.bballwithai.data.entity.Shot
 @Database(
     entities = [Session::class, Shot::class],
     version = 1,
-    exportSchema = true
+    exportSchema = false
 )
 @TypeConverters(Converters::class)
 abstract class BasketballDatabase : RoomDatabase() {
