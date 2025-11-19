@@ -2,6 +2,7 @@ package com.example.bballwithai.service
 
 import com.example.bballwithai.service.Point3D
 import com.example.bballwithai.service.ShootingLandmarks
+import com.example.bballwithai.utils.AppLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,6 +81,11 @@ class ShotDetectionService {
             val rightHip = it.rightHip?.y
             if (leftHip != null && rightHip != null) (leftHip + rightHip) / 2f else null
         }.average().toFloat()
+
+        AppLogger.logShotDetection(
+            "Baseline updated - Wrist height: ${"%.3f".format(baselineWristHeight)}, " +
+            "Hip height: ${"%.3f".format(baselineHipHeight)}"
+        )
     }
 
     private fun detectPhaseTransition(landmarks: ShootingLandmarks, timestampMs: Long) {
@@ -130,10 +136,19 @@ class ShotDetectionService {
                 // Complete shot detection
                 val shotDuration = timestampMs - shotStartTime
                 if (shotDuration in minShotDuration..maxShotDuration) {
+                    AppLogger.logShotDetection(
+                        "Shot completed! Duration: ${shotDuration}ms " +
+                        "(${shotStartTime}ms -> ${timestampMs}ms)"
+                    )
                     _shotDetected.value = ShotEvent(
                         timestampMs = timestampMs,
                         duration = shotDuration,
                         keyFrames = extractKeyFrames()
+                    )
+                } else {
+                    AppLogger.logShotError(
+                        "Shot rejected - invalid duration: ${shotDuration}ms " +
+                        "(valid range: ${minShotDuration}-${maxShotDuration}ms)"
                     )
                 }
                 transitionToPhase(ShotPhase.IDLE, timestampMs)
@@ -156,9 +171,17 @@ class ShotDetectionService {
         // Detect knee bend (hip moves down relative to ankles)
         val baseHip = baselineHipHeight ?: return false
         val currentHip = ((landmarks.leftHip?.y ?: 0.5f) + (landmarks.rightHip?.y ?: 0.5f)) / 2f
+        val hipDrop = currentHip - baseHip
 
         // Hip goes down (y increases in normalized coords)
-        return currentHip > baseHip + crouchThreshold
+        val detected = currentHip > baseHip + crouchThreshold
+        if (detected) {
+            AppLogger.logShotDetection(
+                "Crouch detected - Hip drop: ${"%.3f".format(hipDrop)}, " +
+                "Threshold: $crouchThreshold"
+            )
+        }
+        return detected
     }
 
     private fun detectReleasePhase(landmarks: ShootingLandmarks): Boolean {
@@ -169,9 +192,17 @@ class ShotDetectionService {
 
         // Check if wrist is above head/nose
         val noseY = landmarks.nose?.y ?: 0.3f
+        val wristRise = baseWrist - currentWrist
 
         // Wrist goes up (y decreases) above baseline and above nose
-        return currentWrist < baseWrist - releaseThreshold && currentWrist < noseY
+        val detected = currentWrist < baseWrist - releaseThreshold && currentWrist < noseY
+        if (detected) {
+            AppLogger.logShotDetection(
+                "Release detected - Wrist rise: ${"%.3f".format(wristRise)}, " +
+                "Above nose: ${currentWrist < noseY}, Threshold: $releaseThreshold"
+            )
+        }
+        return detected
     }
 
     private fun detectFollowThroughPhase(landmarks: ShootingLandmarks): Boolean {
@@ -195,6 +226,13 @@ class ShotDetectionService {
     }
 
     private fun transitionToPhase(newPhase: ShotPhase, timestampMs: Long) {
+        val previousPhase = _currentPhase.value
+        val phaseDuration = if (phaseStartTime > 0) timestampMs - phaseStartTime else 0L
+
+        AppLogger.logShotDetection(
+            "Phase transition: $previousPhase -> $newPhase (duration: ${phaseDuration}ms, timestamp: ${timestampMs}ms)"
+        )
+
         _currentPhase.value = newPhase
         phaseStartTime = timestampMs
     }
@@ -235,6 +273,7 @@ class ShotDetectionService {
     }
 
     fun reset() {
+        AppLogger.logShotDetection("Resetting shot detection service")
         _currentPhase.value = ShotPhase.IDLE
         _shotDetected.value = null
         landmarkHistory.clear()
@@ -243,6 +282,7 @@ class ShotDetectionService {
     }
 
     fun clearShotEvent() {
+        AppLogger.logShotDetection("Clearing shot event")
         _shotDetected.value = null
     }
 }

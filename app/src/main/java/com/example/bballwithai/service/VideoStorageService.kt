@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.example.bballwithai.utils.AppLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -18,19 +19,28 @@ class VideoStorageService(private val context: Context) {
 
     private val videosDir: File by lazy {
         File(context.filesDir, "basketball_videos").apply {
-            if (!exists()) mkdirs()
+            if (!exists()) {
+                mkdirs()
+                AppLogger.logVideo("Created videos directory: $absolutePath")
+            }
         }
     }
 
     private val thumbnailsDir: File by lazy {
         File(context.filesDir, "thumbnails").apply {
-            if (!exists()) mkdirs()
+            if (!exists()) {
+                mkdirs()
+                AppLogger.logVideo("Created thumbnails directory: $absolutePath")
+            }
         }
     }
 
     private val clipsDir: File by lazy {
         File(context.filesDir, "shot_clips").apply {
-            if (!exists()) mkdirs()
+            if (!exists()) {
+                mkdirs()
+                AppLogger.logVideo("Created clips directory: $absolutePath")
+            }
         }
     }
 
@@ -40,7 +50,9 @@ class VideoStorageService(private val context: Context) {
     fun createVideoFile(sessionId: Long): File {
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val filename = "session_${sessionId}_$timestamp.mp4"
-        return File(videosDir, filename)
+        val file = File(videosDir, filename)
+        AppLogger.logVideo("Created video file path for session $sessionId: ${file.absolutePath}")
+        return file
     }
 
     /**
@@ -49,7 +61,9 @@ class VideoStorageService(private val context: Context) {
     fun createShotClipFile(sessionId: Long, shotId: Long): File {
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val filename = "shot_${sessionId}_${shotId}_$timestamp.mp4"
-        return File(clipsDir, filename)
+        val file = File(clipsDir, filename)
+        AppLogger.logVideo("Created shot clip file path: ${file.absolutePath}")
+        return file
     }
 
     /**
@@ -57,13 +71,21 @@ class VideoStorageService(private val context: Context) {
      */
     suspend fun saveVideo(sourceUri: Uri, destFile: File): Boolean = withContext(Dispatchers.IO) {
         try {
+            AppLogger.logVideo("Saving video from URI: $sourceUri to ${destFile.absolutePath}")
+            val startTime = System.currentTimeMillis()
+
             context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
                     input.copyTo(output)
                 }
             }
+
+            val duration = System.currentTimeMillis() - startTime
+            val fileSizeMB = destFile.length() / (1024f * 1024f)
+            AppLogger.logVideo("Video saved successfully - Size: ${"%.2f".format(fileSizeMB)}MB, Time: ${duration}ms")
             true
         } catch (e: Exception) {
+            AppLogger.logVideoError("Failed to save video from URI", e)
             e.printStackTrace()
             false
         }
@@ -118,6 +140,8 @@ class VideoStorageService(private val context: Context) {
         videoPath: String,
         timestampsMs: List<Long>
     ): List<Bitmap> = withContext(Dispatchers.IO) {
+        AppLogger.logVideo("Extracting ${timestampsMs.size} frames from video: $videoPath")
+        val startTime = System.currentTimeMillis()
         val retriever = MediaMetadataRetriever()
         val frames = mutableListOf<Bitmap>()
 
@@ -131,7 +155,10 @@ class VideoStorageService(private val context: Context) {
                     frames.add(frame)
                 }
             }
+            val duration = System.currentTimeMillis() - startTime
+            AppLogger.logVideo("Extracted ${frames.size}/${timestampsMs.size} frames in ${duration}ms")
         } catch (e: Exception) {
+            AppLogger.logVideoError("Failed to extract frames from video", e)
             e.printStackTrace()
         } finally {
             retriever.release()
@@ -174,25 +201,33 @@ class VideoStorageService(private val context: Context) {
      */
     suspend fun deleteSessionVideos(sessionId: Long): Boolean = withContext(Dispatchers.IO) {
         try {
+            AppLogger.logVideo("Deleting all videos for session $sessionId")
+            var deletedCount = 0
+
             videosDir.listFiles()?.forEach { file ->
                 if (file.name.contains("session_$sessionId")) {
                     file.delete()
+                    deletedCount++
                 }
             }
 
             clipsDir.listFiles()?.forEach { file ->
                 if (file.name.contains("_${sessionId}_")) {
                     file.delete()
+                    deletedCount++
                 }
             }
 
             thumbnailsDir.listFiles()?.forEach { file ->
                 if (file.name.contains("thumb_$sessionId")) {
                     file.delete()
+                    deletedCount++
                 }
             }
+            AppLogger.logVideo("Deleted $deletedCount files for session $sessionId")
             true
         } catch (e: Exception) {
+            AppLogger.logVideoError("Failed to delete session videos", e)
             e.printStackTrace()
             false
         }
@@ -203,15 +238,23 @@ class VideoStorageService(private val context: Context) {
      */
     suspend fun getTotalStorageUsed(): Long = withContext(Dispatchers.IO) {
         var total = 0L
+        var fileCount = 0
+
         videosDir.listFiles()?.forEach { file ->
             total += file.length()
+            fileCount++
         }
         clipsDir.listFiles()?.forEach { file ->
             total += file.length()
+            fileCount++
         }
         thumbnailsDir.listFiles()?.forEach { file ->
             total += file.length()
+            fileCount++
         }
+
+        val totalMB = total / (1024f * 1024f)
+        AppLogger.logVideo("Total storage used: ${"%.2f".format(totalMB)}MB across $fileCount files")
         total
     }
 

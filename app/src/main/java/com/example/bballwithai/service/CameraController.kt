@@ -10,6 +10,7 @@ import androidx.camera.video.*
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.example.bballwithai.utils.AppLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +45,7 @@ class CameraController(
         previewView: PreviewView,
         imageAnalyzer: ImageAnalysis.Analyzer
     ) {
+        AppLogger.logVideo("Starting camera initialization")
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         cameraProvider = cameraProviderFuture.get()
 
@@ -64,12 +66,15 @@ class CameraController(
                 it.setAnalyzer(mainExecutor, imageAnalyzer)
             }
 
+        AppLogger.logVideo("Image analysis configured - Resolution: 640x480, Format: RGBA_8888, Strategy: KEEP_ONLY_LATEST")
+
         // Video capture use case
         val recorder = Recorder.Builder()
             .setQualitySelector(QualitySelector.from(Quality.HD))
             .build()
 
         videoCapture = VideoCapture.withOutput(recorder)
+        AppLogger.logVideo("Video capture configured - Quality: HD")
 
         // Select back camera
         val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
@@ -86,7 +91,9 @@ class CameraController(
                 imageAnalysis,
                 videoCapture
             )
+            AppLogger.logVideo("Camera successfully bound with preview, image analysis, and video capture")
         } catch (e: Exception) {
+            AppLogger.logVideoError("Failed to start camera", e)
             e.printStackTrace()
         }
     }
@@ -96,10 +103,12 @@ class CameraController(
      */
     fun startRecording(outputFile: File, onError: (String) -> Unit) {
         val videoCapture = this.videoCapture ?: run {
+            AppLogger.logVideoError("Cannot start recording - camera not initialized")
             onError("Camera not initialized")
             return
         }
 
+        AppLogger.logVideo("Starting video recording to: ${outputFile.absolutePath}")
         val fileOutputOptions = FileOutputOptions.Builder(outputFile).build()
 
         recording = videoCapture.output
@@ -109,18 +118,34 @@ class CameraController(
                     is VideoRecordEvent.Start -> {
                         _isRecording.value = true
                         recordingStartTime = System.currentTimeMillis()
+                        AppLogger.logVideo("Recording started successfully")
                     }
 
                     is VideoRecordEvent.Finalize -> {
+                        val fileSize = if (outputFile.exists()) outputFile.length() else 0L
+                        val fileSizeMB = fileSize / (1024f * 1024f)
+
                         if (recordEvent.hasError()) {
+                            AppLogger.logVideoError("Recording finalized with error: ${recordEvent.error} (code: ${recordEvent.cause})")
                             onError("Recording error: ${recordEvent.error}")
+                        } else {
+                            AppLogger.logVideo(
+                                "Recording finalized successfully - " +
+                                "Duration: ${_recordingDuration.value}ms, " +
+                                "File size: ${"%.2f".format(fileSizeMB)}MB, " +
+                                "Path: ${outputFile.absolutePath}"
+                            )
                         }
                         _isRecording.value = false
                         _recordingDuration.value = 0L
                     }
 
                     is VideoRecordEvent.Status -> {
-                        _recordingDuration.value = System.currentTimeMillis() - recordingStartTime
+                        val duration = System.currentTimeMillis() - recordingStartTime
+                        _recordingDuration.value = duration
+                        if (duration % 5000 < 100) { // Log every ~5 seconds
+                            AppLogger.logVideo("Recording in progress - Duration: ${duration}ms")
+                        }
                     }
                 }
             }
@@ -130,6 +155,7 @@ class CameraController(
      * Stops video recording
      */
     fun stopRecording() {
+        AppLogger.logVideo("Stopping video recording")
         recording?.stop()
         recording = null
     }
@@ -138,6 +164,7 @@ class CameraController(
      * Pauses the image analyzer
      */
     fun pauseAnalysis() {
+        AppLogger.logVideo("Pausing image analysis")
         imageAnalysis?.clearAnalyzer()
     }
 
@@ -145,6 +172,7 @@ class CameraController(
      * Resumes the image analyzer
      */
     fun resumeAnalysis(analyzer: ImageAnalysis.Analyzer) {
+        AppLogger.logVideo("Resuming image analysis")
         imageAnalysis?.setAnalyzer(mainExecutor, analyzer)
     }
 
@@ -152,6 +180,7 @@ class CameraController(
      * Releases camera resources
      */
     fun shutdown() {
+        AppLogger.logVideo("Shutting down camera controller and releasing resources")
         recording?.stop()
         cameraProvider?.unbindAll()
         cameraProvider = null

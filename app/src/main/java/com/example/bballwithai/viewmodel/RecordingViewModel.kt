@@ -12,6 +12,7 @@ import com.example.bballwithai.data.entity.ShotResult
 import com.example.bballwithai.data.entity.ShotType
 import com.example.bballwithai.data.repository.BasketballRepository
 import com.example.bballwithai.service.*
+import com.example.bballwithai.utils.AppLogger
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.io.File
@@ -70,12 +71,17 @@ class RecordingViewModel(
 
     fun startSession() {
         viewModelScope.launch {
+            AppLogger.logSession("Starting new session")
             val session = Session(
                 startTime = System.currentTimeMillis()
             )
             val sessionId = repository.insertSession(session)
             currentSession = session.copy(id = sessionId)
             videoFile = videoStorageService.createVideoFile(sessionId)
+
+            AppLogger.logSession(
+                "Session started - ID: $sessionId, Video: ${videoFile?.absolutePath}"
+            )
 
             _uiState.update {
                 it.copy(
@@ -91,7 +97,11 @@ class RecordingViewModel(
 
     fun endSession() {
         viewModelScope.launch {
+            val sessionId = currentSession?.id
+            AppLogger.logSession("Ending session $sessionId")
+
             currentSession?.let { session ->
+                val duration = System.currentTimeMillis() - session.startTime
                 val updatedSession = session.copy(
                     endTime = System.currentTimeMillis(),
                     totalShots = _uiState.value.shotsMade + _uiState.value.shotsMissed,
@@ -101,6 +111,12 @@ class RecordingViewModel(
                     videoPath = videoFile?.absolutePath
                 )
                 repository.updateSession(updatedSession)
+
+                AppLogger.logSession(
+                    "Session $sessionId ended - Duration: ${duration}ms, " +
+                    "Made: ${_uiState.value.shotsMade}, Missed: ${_uiState.value.shotsMissed}, " +
+                    "Streak: ${_uiState.value.longestStreak}"
+                )
             }
 
             _uiState.update {
@@ -121,6 +137,10 @@ class RecordingViewModel(
         viewModelScope.launch {
             val sessionId = currentSession?.id ?: return@launch
 
+            AppLogger.logShotDetection(
+                "Shot detected - Duration: ${shotEvent.duration}ms, Frame buffer: ${frameBuffer.size} frames"
+            )
+
             // Analyze shot with Gemini using buffered frames
             val frames = frameBuffer.takeLast(30) // Last second of frames
             val sessionStats = SessionStats(
@@ -130,6 +150,8 @@ class RecordingViewModel(
                 percentage = calculatePercentage(),
                 currentStreak = _uiState.value.currentStreak
             )
+
+            AppLogger.logGemini("Sending ${frames.size} frames to Gemini for analysis")
 
             geminiService.analyzeShotFromFrames(frames, sessionStats).onSuccess { analysis ->
                 val shot = Shot(
@@ -146,9 +168,14 @@ class RecordingViewModel(
                     analyzed = true
                 )
 
+                AppLogger.logStats(
+                    "Shot saved - Result: ${analysis.result}, Type: ${analysis.shotType}, " +
+                    "Difficulty: ${analysis.difficulty}"
+                )
                 repository.insertShot(shot)
                 updateStatsAfterShot(shot)
-            }.onFailure {
+            }.onFailure { error ->
+                AppLogger.logGeminiError("Gemini analysis failed, using fallback", error as? Throwable)
                 // Fallback: simple local detection
                 val shot = Shot(
                     sessionId = sessionId,
@@ -192,6 +219,13 @@ class RecordingViewModel(
                 lastShotFeedback = shot.feedback
             )
         }
+
+        val totalShots = _uiState.value.shotsMade + _uiState.value.shotsMissed
+        val percentage = if (totalShots > 0) (_uiState.value.shotsMade.toFloat() / totalShots) * 100 else 0f
+        AppLogger.logStats(
+            "Stats updated - Made: ${_uiState.value.shotsMade}, Missed: ${_uiState.value.shotsMissed}, " +
+            "Percentage: ${"%.1f".format(percentage)}%, Streak: $newStreak/$newLongestStreak"
+        )
     }
 
     private fun calculatePercentage(): Float {

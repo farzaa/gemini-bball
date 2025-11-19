@@ -5,6 +5,7 @@ import com.example.bballwithai.data.entity.FormMetrics
 import com.example.bballwithai.data.entity.Shot
 import com.example.bballwithai.data.entity.ShotResult
 import com.example.bballwithai.data.entity.ShotType
+import com.example.bballwithai.utils.AppLogger
 import com.google.ai.client.generativeai.GenerativeModel
 import com.google.ai.client.generativeai.type.content
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,12 @@ class GeminiService(private val apiKey: String) {
         sessionStats: SessionStats
     ): Result<ShotAnalysis> = withContext(Dispatchers.IO) {
         try {
+            AppLogger.logGemini(
+                "Starting shot analysis - Frames: ${frames.size}, " +
+                "Session: ${sessionStats.shotsMade}/${sessionStats.totalShots} (${sessionStats.percentage}%)"
+            )
+            val startTime = System.currentTimeMillis()
+
             val prompt = buildShotAnalysisPrompt(sessionStats)
             val content = content {
                 text(prompt)
@@ -42,13 +49,22 @@ class GeminiService(private val apiKey: String) {
             }
 
             val response = model.generateContent(content)
+            val apiTime = System.currentTimeMillis() - startTime
             val analysisText = response.text ?: throw Exception("Empty response from Gemini")
+
+            AppLogger.logGemini("Gemini API response received in ${apiTime}ms")
+            AppLogger.logGemini("Raw response: ${analysisText.take(200)}${if (analysisText.length > 200) "..." else ""}")
 
             // Parse the response
             val analysis = parseShotAnalysis(analysisText)
+            AppLogger.logGemini(
+                "Analysis complete - Result: ${analysis.result}, Type: ${analysis.shotType}, " +
+                "Difficulty: ${analysis.difficulty}, Total time: ${System.currentTimeMillis() - startTime}ms"
+            )
             Result.success(analysis)
 
         } catch (e: Exception) {
+            AppLogger.logGeminiError("Shot analysis failed", e)
             Result.failure(e)
         }
     }
@@ -63,6 +79,12 @@ class GeminiService(private val apiKey: String) {
         shotType: ShotType
     ): Result<FormMetrics> = withContext(Dispatchers.IO) {
         try {
+            AppLogger.logGemini(
+                "Starting form analysis - Frames: ${frames.size}, " +
+                "Result: $shotResult, Type: $shotType"
+            )
+            val startTime = System.currentTimeMillis()
+
             val prompt = buildFormAnalysisPrompt(shotResult, shotType, poseLandmarks)
             val content = content {
                 text(prompt)
@@ -72,12 +94,21 @@ class GeminiService(private val apiKey: String) {
             }
 
             val response = model.generateContent(content)
+            val apiTime = System.currentTimeMillis() - startTime
             val metricsText = response.text ?: throw Exception("Empty response from Gemini")
 
+            AppLogger.logGemini("Form analysis response received in ${apiTime}ms")
+            AppLogger.logGemini("Raw metrics: ${metricsText.take(150)}${if (metricsText.length > 150) "..." else ""}")
+
             val formMetrics = parseFormMetrics(metricsText)
+            AppLogger.logGemini(
+                "Form metrics parsed - Overall score: ${formMetrics.overallScore}, " +
+                "Total time: ${System.currentTimeMillis() - startTime}ms"
+            )
             Result.success(formMetrics)
 
         } catch (e: Exception) {
+            AppLogger.logGeminiError("Form analysis failed", e)
             Result.failure(e)
         }
     }
@@ -91,13 +122,22 @@ class GeminiService(private val apiKey: String) {
         sessionStats: SessionStats
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
+            AppLogger.logGemini(
+                "Generating coaching feedback - Shot: ${shot.result} ${shot.shotType}, " +
+                "Recent shots: ${recentShots.size}"
+            )
+            val startTime = System.currentTimeMillis()
+
             val prompt = buildCoachingPrompt(shot, recentShots, sessionStats)
             val response = model.generateContent(prompt)
+            val apiTime = System.currentTimeMillis() - startTime
             val feedback = response.text ?: throw Exception("Empty response from Gemini")
 
+            AppLogger.logGemini("Coaching feedback generated in ${apiTime}ms: ${feedback.take(100)}${if (feedback.length > 100) "..." else ""}")
             Result.success(feedback.trim())
 
         } catch (e: Exception) {
+            AppLogger.logGeminiError("Coaching feedback generation failed", e)
             Result.failure(e)
         }
     }
